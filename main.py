@@ -176,7 +176,6 @@ def get_pubdate(soup):
     # 無法取得原始時間時使用目前時間
     return format_datetime(datetime.now(timezone.utc))
 
-
 def get_article_links():
     print("正在读取星岛头条中国栏目...")
 
@@ -184,27 +183,44 @@ def get_article_links():
     articles = []
     seen = set()
 
-    for a in soup.select('a[href*="/china-topics/"]'):
-        url = urljoin(BASE_URL, a.get("href", ""))
+    for a in soup.find_all("a", href=True):
+        url = urljoin(BASE_URL, a["href"]).split("?")[0].split("#")[0]
+
+        # 只接受星岛头条的正式文章链接
+        if not re.match(
+            r"^https?://(?:www\.)?stheadline\.com/",
+            url
+        ):
+            continue
+
+        # 文章链接通常包含：分类名称/文章ID/文章标题
+        if not re.search(r"/[a-z0-9-]+/\d+/", url):
+            continue
 
         if url in seen:
             continue
 
-        title = clean_text(a.get_text(" ", strip=True))
-
-        if not title or len(title) < 5:
-            continue
-
         seen.add(url)
+
+        title_tag = a.find(["h1", "h2", "h3", "h4"])
+
+        title = (
+            clean_text(title_tag.get_text(" ", strip=True))
+            if title_tag
+            else clean_text(a.get("title", ""))
+        )
+
+        if not title:
+            title = clean_text(a.get_text(" ", strip=True))[:150]
+
         articles.append({
             "url": url,
-            "title": title
+            "title": title or "星岛头条新闻"
         })
 
     print(f"栏目中找到 {len(articles)} 篇新闻")
 
     return articles[:MAX_ITEMS]
-
 
 def build_feed():
     articles = get_article_links()
